@@ -2,6 +2,394 @@
 openapi: 3.1.0
 info:
   title: jojoj
-  version: architecture-v0
+  version: architecture-v1
   description: Designed API from the approved architecture (not extracted from code).
-paths: {}
+paths:
+  /auth/login:
+    post:
+      summary: Sign in; verifies password against stored hash; returns an opaque session
+        token in the body. Generic error on failure.
+      description: Sign in; verifies password against stored hash; returns an opaque
+        session token in the body. Generic error on failure.
+      operationId: post_auth_login
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: '{ email, password }'
+      responses:
+        '200':
+          description: '{ token, role, expires_at }'
+  /auth/logout:
+    post:
+      summary: Revoke the current session so the token no longer grants access.
+      description: Revoke the current session so the token no longer grants access.
+      operationId: post_auth_logout
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: none
+      responses:
+        '200':
+          description: '{ ok: true }'
+      security:
+      - bearerAuth: []
+  /auth/register:
+    post:
+      summary: Self-register a Member with email and password; rejects duplicate email
+        or weak/invalid input; stores only a hash.
+      description: Self-register a Member with email and password; rejects duplicate
+        email or weak/invalid input; stores only a hash.
+      operationId: post_auth_register
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: '{ email, password }'
+      responses:
+        '200':
+          description: '{ id, email, role }'
+  /books:
+    get:
+      summary: Search the catalogue by title, author or ISBN; returns matching books
+        with available_copies, or an empty list for no mat
+      description: Search the catalogue by title, author or ISBN; returns matching
+        books with available_copies, or an empty list for no matches.
+      operationId: get_books
+      parameters: []
+      responses:
+        '200':
+          description: '[{ id, title, author, isbn, total_copies, available_copies
+            }]'
+      security:
+      - bearerAuth: []
+    post:
+      summary: Librarian adds a book; available_copies initialised equal to total_copies
+        (>=1); validates required fields.
+      description: Librarian adds a book; available_copies initialised equal to total_copies
+        (>=1); validates required fields.
+      operationId: post_books
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: '{ title, author, isbn, total_copies }'
+      responses:
+        '200':
+          description: '{ id, title, author, isbn, total_copies, available_copies
+            }'
+      security:
+      - bearerAuth: []
+  /books/{id}:
+    get:
+      summary: Book detail including available copy count and unavailable indicator.
+      description: Book detail including available copy count and unavailable indicator.
+      operationId: get_books_id
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: '{ id, title, author, isbn, total_copies, available_copies
+            }'
+      security:
+      - bearerAuth: []
+    put:
+      summary: Librarian edits a book; total cannot drop below copies on loan; available
+        adjusts by the same change.
+      description: Librarian edits a book; total cannot drop below copies on loan;
+        available adjusts by the same change.
+      operationId: put_books_id
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: '{ title, author, isbn, total_copies }'
+      responses:
+        '200':
+          description: '{ id, title, author, isbn, total_copies, available_copies
+            }'
+      security:
+      - bearerAuth: []
+    delete:
+      summary: Librarian removes a book; refused when copies are on loan.
+      description: Librarian removes a book; refused when copies are on loan.
+      operationId: delete_books_id
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: '{ ok: true }'
+      security:
+      - bearerAuth: []
+  /fines/{id}/pay:
+    post:
+      summary: Librarian marks a fine paid, lifting the borrowing block when nothing
+        remains outstanding.
+      description: Librarian marks a fine paid, lifting the borrowing block when nothing
+        remains outstanding.
+      operationId: post_fines_id_pay
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: path id
+      responses:
+        '200':
+          description: '{ id, paid: true }'
+      security:
+      - bearerAuth: []
+  /loans:
+    post:
+      summary: Member borrows a book; enforces max 3 active loans, no blocking fine,
+        available copy; sets due date 14 days out.
+      description: Member borrows a book; enforces max 3 active loans, no blocking
+        fine, available copy; sets due date 14 days out.
+      operationId: post_loans
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: '{ book_id }'
+      responses:
+        '200':
+          description: '{ id, book_id, due_date, status }'
+      security:
+      - bearerAuth: []
+  /loans/{id}/return:
+    post:
+      summary: Member returns a loan; closes it, increments available, accrues 0.50
+        USD/day fine if late.
+      description: Member returns a loan; closes it, increments available, accrues
+        0.50 USD/day fine if late.
+      operationId: post_loans_id_return
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: path id
+      responses:
+        '200':
+          description: '{ id, status, fine_added }'
+      security:
+      - bearerAuth: []
+  /me/dashboard:
+    get:
+      summary: Member's current loans with titles and due dates (overdue flagged)
+        and total outstanding fine in USD.
+      description: Member's current loans with titles and due dates (overdue flagged)
+        and total outstanding fine in USD.
+      operationId: get_me_dashboard
+      parameters: []
+      responses:
+        '200':
+          description: '{ loans: [{ id, title, due_date, overdue }], outstanding_fine
+            }'
+      security:
+      - bearerAuth: []
+  /reports/overdue:
+    get:
+      summary: 'Librarian overdue report: each overdue loan with book title, member,
+        due date and fine accrued to date; message when non'
+      description: 'Librarian overdue report: each overdue loan with book title, member,
+        due date and fine accrued to date; message when none.'
+      operationId: get_reports_overdue
+      parameters: []
+      responses:
+        '200':
+          description: '[{ loan_id, title, member_email, due_date, accrued_fine }]'
+      security:
+      - bearerAuth: []
+  /users/{id}/promote:
+    post:
+      summary: Librarian promotes a member to the Librarian role.
+      description: Librarian promotes a member to the Librarian role.
+      operationId: post_users_id_promote
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: path id
+      responses:
+        '200':
+          description: '{ id, role: ''Librarian'' }'
+      security:
+      - bearerAuth: []
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+  schemas:
+    users:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+        password_hash:
+          type: string
+        role:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+      required:
+      - id
+      - email
+      - password_hash
+      - role
+      - created_at
+    sessions:
+      type: object
+      properties:
+        token:
+          type: string
+        user_id:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+      required:
+      - token
+      - user_id
+      - created_at
+      - expires_at
+    books:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        author:
+          type: string
+        isbn:
+          type: string
+        total_copies:
+          type: integer
+        available_copies:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+      required:
+      - id
+      - title
+      - author
+      - isbn
+      - total_copies
+      - available_copies
+      - created_at
+    loans:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+        book_id:
+          type: string
+          format: uuid
+        borrowed_at:
+          type: string
+          format: date-time
+        due_date:
+          type: string
+          format: date
+        returned_at:
+          type: string
+          format: date-time
+        status:
+          type: string
+      required:
+      - id
+      - user_id
+      - book_id
+      - borrowed_at
+      - due_date
+      - status
+    fines:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+        loan_id:
+          type: string
+          format: uuid
+        amount:
+          type: number
+        paid:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        paid_at:
+          type: string
+          format: date-time
+      required:
+      - id
+      - user_id
+      - loan_id
+      - amount
+      - paid
+      - created_at
